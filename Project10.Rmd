@@ -1,0 +1,9 @@
+---
+title: "Project10"
+output: html_document
+---
+
+```{r}
+library(haven)
+df <- read_xpt("data/LLCP2025.XPT")
+```
