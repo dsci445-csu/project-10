@@ -252,7 +252,7 @@ results <- data.frame(
   CV_Accuracy = c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc),
   CV_Error    = 1 - c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc)
 )
-
+```
 **Results**
 
 *****
@@ -265,7 +265,7 @@ For logistic regression, all of our predictors had statistical significance exce
 *****
 
 
-
+```{r output}
 
 # OUTPUT RESULTS
 cat("How many people have high BP:\n")
