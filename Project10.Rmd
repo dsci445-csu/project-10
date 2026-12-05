@@ -4,11 +4,7 @@ output: html_document
 ---
 
 ```{r}
-library(haven)
-df <- read_xpt("data/LLCP2025.XPT")
-
-
-# STAT 445 proj
+# STAT 445 project
 install.packages("haven")   # takes a minute the first time
 install.packages("caret")
 library(dplyr)
@@ -17,39 +13,36 @@ library(MASS)
 library(class)
 library(haven)
 
-
-
-#names(df)
 #reproducibility
 set.seed(445)
 
-# saves time
-brfss <-read_xpt("/content/LLCP2025.XPT",
+# loading the data
+brfss <-read_xpt("/data/LLCP2025.XPT",
                   col_select = c("BPHIGH6", "_RFSMOK3", "DRNKANY6", "_TOTINDA",
                                  "SLEPTIM1", "EMPLOY1"))
 brfss<- zap_labels(brfss)
 
 
-# ALL of the var im using 
+# all of the variables used: 
 
-#high BP: 1 Y 3 NO
+# high Blood Pressure: 1 Y 3 NO
 HighBP <- rep(NA, nrow(brfss))
 HighBP[brfss$BPHIGH6 == 1] <- "Yes"
 HighBP[brfss$BPHIGH6 == 3] <- "No"
 
-#smoke
+# smoke
 Smoke<- rep(NA, nrow(brfss))
 Smoke[brfss$`_RFSMOK3` ==2] <- 1
 Smoke[brfss$`_RFSMOK3`== 1] <- 0
 
-#  drinking
+# drinking
 Drink<- rep(NA, nrow(brfss))
 
 Drink[brfss$DRNKANY6 == 1] <-1
 
 Drink[brfss$DRNKANY6 == 2] <- 0
 
-#exercise
+# exercise
 NoExercise<- rep(NA, nrow(brfss))
 NoExercise[brfss$`_TOTINDA` == 2] <- 1
 NoExercise[brfss$`_TOTINDA` == 1] <- 0
@@ -60,7 +53,7 @@ LowSleep <- rep(NA, nrow(brfss))
 LowSleep[brfss$SLEPTIM1 >= 1 & brfss$SLEPTIM1 <= 6] <- 1
 LowSleep[brfss$SLEPTIM1 >= 7 & brfss$SLEPTIM1 <= 24] <- 0
 
-# are them emplyed
+# are they emplyed
 Employ <- rep(NA, nrow(brfss))
 
 
@@ -87,7 +80,7 @@ log <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ,
 
 ldaa<- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp)
 
-#cross
+# cross validation
 folds<-sample(rep(1:10, length.out = nrow(bp)))
 
 x_all<- model.matrix(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp)[, -1]
@@ -98,7 +91,6 @@ x_all <- x_all + matrix(rnorm(length(x_all), sd = 0.01), nrow = nrow(x_all))
 k_values <- c(1, 5, 25, 51, 101)
 
 # preds
-
 log_pred<-rep(NA, nrow(bp))
 lda_pred <-rep(NA,nrow(bp))
 knn_pred<- matrix(NA, nrow = nrow(bp), ncol = length(k_values))
@@ -124,14 +116,14 @@ for (i in 1:10){
 
 
 
-  #LDA
+  # LDA
   ld<- lda(HighBP ~ Smoke  + Drink +NoExercise + LowSleep + Employ, data = TD)
   ldap<- predict(ld,test)
   lda_pred[!train] <- as.character(ldap$class)
 
 
 
-  #KNNN
+  # KNN
   x<-x_all[train, ]
   xt <- x_all[!train, ]
   y <- TD$HighBP
@@ -141,7 +133,7 @@ for (i in 1:10){
   }
 }
 
-#accuracy for each k, best k
+# accuracy for each k, best k
 knn_acc<- rep(NA, length(k_values))
 for (j in 1:length(k_values)) {
   knn_acc[j] <- mean(knn_pred[, j] == bp$HighBP)
@@ -156,7 +148,7 @@ results<- data.frame(Method =c("Logistic regression","LDA", paste0("KNN (k = ", 
                       CV_Accuracy = c(log_acc, lda_acc,knn_acc[best]),
                       CV_Error= 1- c(log_acc, lda_acc, knn_acc[best]))
 
-#OUTPUT
+# OUTPUT RESULTS
 cat("How many people have high BP:\n")
 print(table(bp$HighBP))
 
