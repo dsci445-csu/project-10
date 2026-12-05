@@ -23,7 +23,7 @@ set.seed(445)
 # loading the data
 brfss <-read_xpt("data/LLCP2025.XPT",
                   col_select = c("BPHIGH6", "_RFSMOK3", "DRNKANY6", "_TOTINDA",
-                                 "SLEPTIM1", "EMPLOY1"))
+                                 "SLEPTIM1", "EMPLOY1", "_FRTLT1A", "_VEGLT1A"))
 brfss<- zap_labels(brfss)
 ```
 
@@ -68,13 +68,21 @@ Employ[brfss$EMPLOY1== 5 | brfss$EMPLOY1 == 6] <- "HomemakerStudent"
 Employ[brfss$EMPLOY1 ==7] <- "Retired"
 Employ[brfss$EMPLOY1== 8] <-"UnableToWork"
 
-bp <-data.frame(HighBP, Smoke, Drink, NoExercise, LowSleep, Employ)
+# how many fruits and veggies do they eat
+PoorDiet <- rep(NA, nrow(brfss))
+
+PoorDiet[brfss$`_FRTLT1A` == 2 & brfss$`_VEGLT1A` == 2] <- 1
+PoorDiet[(brfss$`_FRTLT1A` == 1 | brfss$`_VEGLT1A` == 1) &
+         brfss$`_FRTLT1A` %in% c(1, 2) & brfss$`_VEGLT1A` %in% c(1, 2)] <- 0
+
+bp <-data.frame(HighBP, Smoke, Drink, NoExercise, LowSleep, Employ, PoorDiet)
 bp <- na.omit(bp)
 
 
 bp$HighBP <-factor(bp$HighBP, levels = c("No", "Yes"))
 bp$Employ<- factor(bp$Employ, levels = c("Employed", "OutOfWork", "HomemakerStudent",
                                           "Retired", "UnableToWork"))
+bp$PoorDiet <- factor(bp$PoorDiet, levels = c(1, 0), labels = c("yes", "no"))
 ```
 
 ```{r models}
@@ -82,14 +90,14 @@ bp$Employ<- factor(bp$Employ, levels = c("Employed", "OutOfWork", "HomemakerStud
 bp<- bp[sample(1:nrow(bp), 30000), ]
 
 # log reg set
-log <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ,
+log <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet,
            data = bp, family = binomial)
 
 # LDA
-ldaa<- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp)
+ldaa<- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp)
 
 # ridge and lasso penalty recipe
-pen_rec <- recipe(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp) |>
+pen_rec <- recipe(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp) |>
                   step_dummy(all_nominal_predictors()) |>
                   step_normalize(all_numeric_predictors())
 
@@ -108,7 +116,7 @@ ridge_wf <- workflow() |> add_recipe(pen_rec) |> add_model(ridge_spec)
 lasso_wf <- workflow() |> add_recipe(pen_rec) |> add_model(lasso_spec)
 ```
 
-```{r tuning}
+```{r tuning_specs}
 # penalty values on log10 scale: 10^-5 to 10^0
 penalty_grid <- grid_regular(penalty(range = c(-5, 0)), levels = 40)
 
@@ -121,7 +129,7 @@ tune_ctrl <- control_grid(save_pred = TRUE)
 # cross validation
 folds<-sample(rep(1:10, length.out = nrow(bp)))
 
-x_all<- model.matrix(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp)[, -1]
+x_all<- model.matrix(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp)[, -1]
 
 x_all <- x_all + matrix(rnorm(length(x_all), sd = 0.01), nrow = nrow(x_all))
 
@@ -144,7 +152,7 @@ for (i in 1:10){
 
 
   #log reg
-  m<- glm(HighBP ~Smoke+ Drink+ NoExercise + LowSleep + Employ,
+  m<- glm(HighBP ~Smoke+ Drink+ NoExercise + LowSleep + Employ + PoorDiet,
            data = TD, family = binomial)
 
   prob <-predict(m, test, type = "response")
@@ -155,7 +163,7 @@ for (i in 1:10){
 
 
   # LDA
-  ld<- lda(HighBP ~ Smoke  + Drink +NoExercise + LowSleep + Employ, data = TD)
+  ld<- lda(HighBP ~ Smoke  + Drink +NoExercise + LowSleep + Employ + PoorDiet, data = TD)
   ldap<- predict(ld,test)
   lda_pred[!train] <- as.character(ldap$class)
 
@@ -170,6 +178,51 @@ for (i in 1:10){
     knn_pred[!train, j] <- as.character(kn)
   }
 }
+
+# same 10-fold splits as above using anon function
+fold_splits <- lapply(1:10, function(i) {
+  make_splits(list(analysis   = which(folds != i),
+                   assessment = which(folds == i)),
+              data = bp)
+})
+
+# resample set
+bp_folds <- manual_rset(fold_splits, paste0("Fold", 1:10))
+
+# Tune ridge and lasso with 10-fold CV
+ridge_res <- tune_grid(ridge_wf, resamples = bp_folds, grid = penalty_grid,
+                       metrics = class_metrics, control = tune_ctrl)
+
+lasso_res <- tune_grid(lasso_wf, resamples = bp_folds, grid = penalty_grid,
+                       metrics = class_metrics, control = tune_ctrl)
+
+autoplot(ridge_res)
+autoplot(lasso_res)
+show_best(ridge_res, metric = "accuracy", n = 5)
+show_best(lasso_res, metric = "accuracy", n = 5)
+
+best_ridge <- select_best(ridge_res, metric = "accuracy")
+best_lasso <- select_best(lasso_res, metric = "accuracy")
+
+# Out-of-fold predictions at the best penalty
+ridge_oof <- collect_predictions(ridge_res, parameters = best_ridge) |> arrange(.row)
+lasso_oof <- collect_predictions(lasso_res, parameters = best_lasso) |> arrange(.row)
+
+ridge_pred <- rep(NA, nrow(bp))
+lasso_pred <- rep(NA, nrow(bp))
+ridge_pred[ridge_oof$.row] <- as.character(ridge_oof$.pred_class)
+lasso_pred[lasso_oof$.row] <- as.character(lasso_oof$.pred_class)
+
+# CV error rates
+mean(ridge_pred != bp$HighBP)
+mean(lasso_pred != bp$HighBP)
+
+# Final fits on all of bp at the chosen penalty and coefficients
+ridge_final <- finalize_workflow(ridge_wf, best_ridge) |> fit(bp)
+lasso_final <- finalize_workflow(lasso_wf, best_lasso) |> fit(bp)
+
+tidy(ridge_final)
+tidy(lasso_final)
 ```
 
 ```{r results}
@@ -183,10 +236,15 @@ best_k <- k_values[best]
 
 log_acc<-mean(log_pred==bp$HighBP)
 lda_acc <-mean(lda_pred == bp$HighBP)
+ridge_acc <- mean(ridge_pred == bp$HighBP)
+lasso_acc <- mean(lasso_pred == bp$HighBP)
 
-results<- data.frame(Method =c("Logistic regression","LDA", paste0("KNN (k = ", best_k, ")")),
-                      CV_Accuracy = c(log_acc, lda_acc,knn_acc[best]),
-                      CV_Error= 1- c(log_acc, lda_acc, knn_acc[best]))
+results <- data.frame(
+  Method      = c("Logistic regression", "LDA", paste0("KNN (k = ", best_k, ")"),
+                  "Ridge", "Lasso"),
+  CV_Accuracy = c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc),
+  CV_Error    = 1 - c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc)
+)
 
 # OUTPUT RESULTS
 cat("How many people have high BP:\n")
