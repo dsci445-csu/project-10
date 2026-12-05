@@ -253,6 +253,20 @@ results <- data.frame(
   CV_Error    = 1 - c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc)
 )
 
+**Results**
+
+*****
+
+For logistic regression, all of our predictors had statistical significance except for one. No exercise, under 7 hours of sleep, drinking, being out of work, being a student, being retired, and being unable to work all had a p-value significantly below 0.05. Smoking was the only one that was not statistically significant, having a p-value of 0.86.
+	We used 10-fold cross-validation for our logistic regression model, which gave us a CV accuracy of 65.7% and a CV error of 34.3%. Our log regression model also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP. 
+	For LDA, the results were extremely similar to log regression our CV accuracy was 65.7%, with a CV error of 34.3%. LDA's discriminant coefficients were also similar to the logistic models with some minor differences, sleeping, every work predictor except for student, and no exercise all pushed the result to high BP, with being retired being the highest push at 1.96, while smoking is at 0.01, which is an almost negligible push, meaning it has little to no effect. Drinking has a negative effect, it being -0.17 and student had a negative effect of -0.49, which means for this model drinking and being a student very slightly pushes it to normal BP, in this model. Our LDA method also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP. 
+	For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=51, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 76% did not have high BP. 
+
+*****
+
+
+
+
 # OUTPUT RESULTS
 cat("How many people have high BP:\n")
 print(table(bp$HighBP))
