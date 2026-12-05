@@ -1,6 +1,9 @@
 ---
-title: "Project10"
-output: html_document
+title: "DSCI 445 - Project group 10"
+author: "Lauren Parker, Eric Yoakum, Luke Hilyard"
+output:
+  pdf_document: default
+  html_document: default
 ---
 
 # Predicting Health Risk Using Dietary, Economic, and Lifestyle Factors
