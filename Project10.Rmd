@@ -112,7 +112,7 @@ lasso_wf <- workflow() |> add_recipe(pen_rec) |> add_model(lasso_spec)
 # penalty values on log10 scale: 10^-5 to 10^0
 penalty_grid <- grid_regular(penalty(range = c(-5, 0)), levels = 40)
 
-class_metrics <- metric_set(accuracy, roc_auc)
+class_metrics <- metric_set(accuracy)
 
 tune_ctrl <- control_grid(save_pred = TRUE)
 ```
