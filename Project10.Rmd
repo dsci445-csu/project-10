@@ -6,4 +6,181 @@ output: html_document
 ```{r}
 library(haven)
 df <- read_xpt("data/LLCP2025.XPT")
+
+
+# STAT 445 proj
+install.packages("haven")   # takes a minute the first time
+install.packages("caret")
+library(dplyr)
+library(caret)
+library(MASS)
+library(class)
+library(haven)
+
+
+
+#names(df)
+#reproducibility
+set.seed(445)
+
+# saves time
+brfss <-read_xpt("/content/LLCP2025.XPT",
+                  col_select = c("BPHIGH6", "_RFSMOK3", "DRNKANY6", "_TOTINDA",
+                                 "SLEPTIM1", "EMPLOY1"))
+brfss<- zap_labels(brfss)
+
+
+# ALL of the var im using 
+
+#high BP: 1 Y 3 NO
+HighBP <- rep(NA, nrow(brfss))
+HighBP[brfss$BPHIGH6 == 1] <- "Yes"
+HighBP[brfss$BPHIGH6 == 3] <- "No"
+
+#smoke
+Smoke<- rep(NA, nrow(brfss))
+Smoke[brfss$`_RFSMOK3` ==2] <- 1
+Smoke[brfss$`_RFSMOK3`== 1] <- 0
+
+#  drinking
+Drink<- rep(NA, nrow(brfss))
+
+Drink[brfss$DRNKANY6 == 1] <-1
+
+Drink[brfss$DRNKANY6 == 2] <- 0
+
+#exercise
+NoExercise<- rep(NA, nrow(brfss))
+NoExercise[brfss$`_TOTINDA` == 2] <- 1
+NoExercise[brfss$`_TOTINDA` == 1] <- 0
+
+# less than 7 hr sleep
+LowSleep <- rep(NA, nrow(brfss))
+
+LowSleep[brfss$SLEPTIM1 >= 1 & brfss$SLEPTIM1 <= 6] <- 1
+LowSleep[brfss$SLEPTIM1 >= 7 & brfss$SLEPTIM1 <= 24] <- 0
+
+# are them emplyed
+Employ <- rep(NA, nrow(brfss))
+
+
+Employ[brfss$EMPLOY1 ==1 | brfss$EMPLOY1 ==2] <- "Employed"
+Employ[brfss$EMPLOY1 ==3 | brfss$EMPLOY1 == 4] <- "OutOfWork"
+Employ[brfss$EMPLOY1== 5 | brfss$EMPLOY1 == 6] <- "HomemakerStudent"
+Employ[brfss$EMPLOY1 ==7] <- "Retired"
+Employ[brfss$EMPLOY1== 8] <-"UnableToWork"
+
+bp <-data.frame(HighBP, Smoke, Drink, NoExercise, LowSleep, Employ)
+bp <- na.omit(bp)
+
+
+bp$HighBP <-factor(bp$HighBP, levels = c("No", "Yes"))
+bp$Employ<- factor(bp$Employ, levels = c("Employed", "OutOfWork", "HomemakerStudent",
+                                          "Retired", "UnableToWork"))
+
+# KNN is slow so just use 30k for now
+bp<- bp[sample(1:nrow(bp), 30000), ]
+
+# log reg set
+log <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ,
+           data = bp, family = binomial)
+
+ldaa<- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp)
+
+#cross
+folds<-sample(rep(1:10, length.out = nrow(bp)))
+
+x_all<- model.matrix(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ, data = bp)[, -1]
+
+x_all <- x_all + matrix(rnorm(length(x_all), sd = 0.01), nrow = nrow(x_all))
+
+# k values to try for KNN
+k_values <- c(1, 5, 25, 51, 101)
+
+# preds
+
+log_pred<-rep(NA, nrow(bp))
+lda_pred <-rep(NA,nrow(bp))
+knn_pred<- matrix(NA, nrow = nrow(bp), ncol = length(k_values))
+
+for (i in 1:10){
+
+
+  train<- folds != i
+  TD <-bp[train, ]
+  test<-bp[!train, ]
+
+
+
+
+  #log reg
+  m<- glm(HighBP ~Smoke+ Drink+ NoExercise + LowSleep + Employ,
+           data = TD, family = binomial)
+
+  prob <-predict(m, test, type = "response")
+  probs<-rep("No", nrow(test))
+  probs[prob > 0.5] <- "Yes"
+  log_pred[!train] <-probs
+
+
+
+  #LDA
+  ld<- lda(HighBP ~ Smoke  + Drink +NoExercise + LowSleep + Employ, data = TD)
+  ldap<- predict(ld,test)
+  lda_pred[!train] <- as.character(ldap$class)
+
+
+
+  #KNNN
+  x<-x_all[train, ]
+  xt <- x_all[!train, ]
+  y <- TD$HighBP
+  for (j in 1:length(k_values)) {
+    kn <- knn(x, xt, y, k = k_values[j])
+    knn_pred[!train, j] <- as.character(kn)
+  }
+}
+
+#accuracy for each k, best k
+knn_acc<- rep(NA, length(k_values))
+for (j in 1:length(k_values)) {
+  knn_acc[j] <- mean(knn_pred[, j] == bp$HighBP)
+}
+best<- which.max(knn_acc)
+best_k <- k_values[best]
+
+log_acc<-mean(log_pred==bp$HighBP)
+lda_acc <-mean(lda_pred == bp$HighBP)
+
+results<- data.frame(Method =c("Logistic regression","LDA", paste0("KNN (k = ", best_k, ")")),
+                      CV_Accuracy = c(log_acc, lda_acc,knn_acc[best]),
+                      CV_Error= 1- c(log_acc, lda_acc, knn_acc[best]))
+
+#OUTPUT
+cat("How many people have high BP:\n")
+print(table(bp$HighBP))
+
+cat("\nLogistic regression:\n")
+print(summary(log)$coefficients)
+
+
+cat("\nOdds ratios:\n")
+print(exp(coef(log)))
+
+cat("\nLDA:\n")
+print(ldaa)
+cat("\nConfusion matrix-logistic regression (10-fold CV):\n")
+print(table(log_pred, bp$HighBP))
+ 
+cat("\nConfusion matrix - LDA(10-fold CV):\n")
+print(table(lda_pred, bp$HighBP))
+
+cat("\nKNN accuracy for each k  (10-fold CV):\n")
+print(data.frame(k = k_values, Accuracy = knn_acc))
+
+cat("\nConfusion matrix - KNN with k =", best_k, "(10-fold CV):\n")
+print(table(knn_pred[, best], bp$HighBP))
+
+cat("\nComparison:\n")
+print(results)
 ```
