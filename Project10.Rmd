@@ -1,7 +1,7 @@
 ---
 title: "Project10"
 authors: Luke Hilyard, Eric Yoakum, and Lauren Parker
-output: html_document
+output: pdf_document
 ---
 
 # Predicting Health Risk Using Dietary, Economic, and Lifestyle Factors
