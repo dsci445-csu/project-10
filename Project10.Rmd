@@ -8,13 +8,15 @@ output: pdf_document
 ## by: Luke Hilyard, Eric Yoakum, and Lauren Parker
 
 **Introduction and Our Motivations:**
+
 Poor diet is a major contributor to severe, lifelong conditions such as type 2 diabetes, hypertension, heart disease, and other obesity-related illnesses. Whether someone is at risk of poor dietary health depends on more than just personal choice. Income, employment status, housing costs, and lifestyle factors all shape what people can afford, prepare, and eat. As of 2025, around 12% of United States residents relied on food stamps to feed themselves and their families. A large portion of these residents are working class, so the time it takes to shop for and prepare food is a factor that influences which food choices they make. In 2026, 5-6% of Americans hold multiple jobs as many struggle with wages not keeping up with inflation. Additionally, recent changes in technology have led to job instability across many industries. The culture of fast food in the United States which allows people to circumvent food preparation and cooking times is fueled by capitalism, overwhelming numbers of advertisements, and ever-evolving inventions which make foods cheaper, and through this, more unhealthy. While self-control and taste preferences can certainly impact which foods people choose to eat, systemic issues exist which must be examined thoroughly in order to determine if action needs to be taken in terms of policy changes. This is important especially considering how poor dietary choices can lead to chronic health conditions in a country without free health insurance, with approximately 8% of adults in medical debt, and with prices of insulin ever-rising. We want to understand how well these economic and lifestyle indicators can identify individuals who are at risk of poor dietary health, using large national health survey data in order to observe trends that may identify national issues that need legislative addressing. Our intention to use statistical machine learning methods  to examine this issue is relevant because, if we can predict when a person is at risk of diet-related health conditions, preemptive and preventative measures can be taken to lower a person’s risk.
 
-**Methodology**
+**Methodology:**
+
 In this project, we used 2025 BRFSS survey data. We chose blood pressure as our response as high blood pressure can be an indicator of poor health. The predictors were whether or not a person smokes, drinks, or exercises, sleep habits, employment status, and fruit & vegetable consumption. 
 
 ```{r libraries, include=F}
-# STAT 445 project
+# DSCI445 project
 library(dplyr)
 library(caret)
 library(MASS)
