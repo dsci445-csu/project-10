@@ -268,7 +268,7 @@ For logistic regression, all of our predictors had statistical significance exce
 
 
 
-	For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=51, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 76% did not have high BP. 
+	For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=101, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 74% did not have high BP. 
 
 *****
 
