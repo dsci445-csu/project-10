@@ -346,7 +346,7 @@ For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56
 
 *****
 
-```{r RidgeResults, echo=F, fig.width=4}
+```{r RidgeResults, echo=F, fig.width=5, fig.height=3}
 cat("Ridge Regression estimates:\n")
 tidy(ridge_final)
 
@@ -365,7 +365,7 @@ For Ridge Regression we tested 40 penalty terms between $10^-5$ and $1$, and fou
 
 *****
 
-```{r LassoResults, echo=F, fig.width=4}
+```{r LassoResults, echo=F, fig.width=5, fig.height=3}
 cat("Ridge Regression estimates:\n")
 tidy(lasso_final)
 
