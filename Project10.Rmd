@@ -1,20 +1,22 @@
 ---
-title: "DSCI 445 - Project group 10"
-author: "Lauren Parker, Eric Yoakum, Luke Hilyard"
-output:
-  pdf_document: default
-  html_document: default
+title: "DSCI445 Project Group 10"
+authors: Luke Hilyard, Eric Yoakum, and Lauren Parker
+output: pdf_document
 ---
 
 # Predicting Health Risk Using Dietary, Economic, and Lifestyle Factors
+## by: Luke Hilyard, Eric Yoakum, and Lauren Parker
 
 **Introduction and Our Motivations:**
+
 Poor diet is a major contributor to severe, lifelong conditions such as type 2 diabetes, hypertension, heart disease, and other obesity-related illnesses. Whether someone is at risk of poor dietary health depends on more than just personal choice. Income, employment status, housing costs, and lifestyle factors all shape what people can afford, prepare, and eat. As of 2025, around 12% of United States residents relied on food stamps to feed themselves and their families. A large portion of these residents are working class, so the time it takes to shop for and prepare food is a factor that influences which food choices they make. In 2026, 5-6% of Americans hold multiple jobs as many struggle with wages not keeping up with inflation. Additionally, recent changes in technology have led to job instability across many industries. The culture of fast food in the United States which allows people to circumvent food preparation and cooking times is fueled by capitalism, overwhelming numbers of advertisements, and ever-evolving inventions which make foods cheaper, and through this, more unhealthy. While self-control and taste preferences can certainly impact which foods people choose to eat, systemic issues exist which must be examined thoroughly in order to determine if action needs to be taken in terms of policy changes. This is important especially considering how poor dietary choices can lead to chronic health conditions in a country without free health insurance, with approximately 8% of adults in medical debt, and with prices of insulin ever-rising. We want to understand how well these economic and lifestyle indicators can identify individuals who are at risk of poor dietary health, using large national health survey data in order to observe trends that may identify national issues that need legislative addressing. Our intention to use statistical machine learning methods  to examine this issue is relevant because, if we can predict when a person is at risk of diet-related health conditions, preemptive and preventative measures can be taken to lower a person’s risk.
 
-In this project, we chose blood pressure as our response as high blood pressure can be an indicator of poor health. The predictors were whether or not a person smokes, drinks, or exercises, sleep habits, employment status, and fruit & vegetable consumption. 
+**Methodology:**
+
+In this project, we used 2025 BRFSS survey data. We chose blood pressure as our response as high blood pressure can be an indicator of poor health. The predictors were whether or not a person smokes, drinks, or exercises, sleep habits, employment status, and fruit & vegetable consumption. 
 
 ```{r libraries, include=F}
-# STAT 445 project
+# DSCI445 project
 library(dplyr)
 library(caret)
 library(MASS)
@@ -260,16 +262,16 @@ results <- data.frame(
 
 *****
 
-For logistic regression, all of our predictors had statistical significance except for one. No exercise, under 7 hours of sleep, drinking, being out of work, being a student, being retired, and being unable to work all had a p-value significantly below 0.05. Smoking was the only one that was not statistically significant, having a p-value of 0.86.
-	We used 10-fold cross-validation for our logistic regression model, which gave us a CV accuracy of 65.7% and a CV error of 34.3%. Our log regression model also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP. 
+For logistic regression, all of our predictors had statistical significance except for three. No exercise, under 7 hours of sleep, drinking, being a student, being retired, and being unable to work all had a p-value significantly below 0.05. Smoking, being out of work, and not having a poor diet were the only ones that were not statistically significant, having p-values of 0.24, 0.56, and 0.31.
+We used 10-fold cross-validation for our logistic regression model, which gave us a CV accuracy of 65.7% and a CV error of 34.3%. Our log regression model also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP. 
 
 
 
-	For LDA, the results were extremely similar to log regression our CV accuracy was 65.7%, with a CV error of 34.3%. LDA's discriminant coefficients were also similar to the logistic models with some minor differences, sleeping, every work predictor except for student, and no exercise all pushed the result to high BP, with being retired being the highest push at 1.96, while smoking is at 0.01, which is an almost negligible push, meaning it has little to no effect. Drinking has a negative effect, it being -0.17 and student had a negative effect of -0.49, which means for this model drinking and being a student very slightly pushes it to normal BP, in this model. Our LDA method also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP.
+For LDA, the results were extremely similar to log regression our CV accuracy was 65.7%, with a CV error of 34.3%. LDA's discriminant coefficients were also similar to the logistic models with some minor differences, sleeping, every work predictor except for student, and no exercise all pushed the result to high BP, with being retired being the highest push at 1.93, while smoking is at 0.073, which is an almost negligible push, meaning it has little to no effect. Drinking has a negative effect, it being -0.17 and student had a negative effect of -0.49, which means for this model drinking and being a student very slightly pushes it to normal BP, in this model. Our LDA method also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP.
 
 
 
-	For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=51, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 76% did not have high BP. 
+For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=101, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 74% did not have high BP. 
 
 *****
 

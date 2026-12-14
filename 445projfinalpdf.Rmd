@@ -1,0 +1,343 @@
+---
+title: "DSCI445 Project Group 10"
+authors: Luke Hilyard, Eric Yoakum, and Lauren Parker
+output: pdf_document
+---
+
+# Predicting Health Risk Using Dietary, Economic, and Lifestyle Factors
+## by: Luke Hilyard, Eric Yoakum, and Lauren Parker
+
+**Introduction and Our Motivations:**
+
+Poor diet is a major contributor to severe, lifelong conditions such as type 2 diabetes, hypertension, heart disease, and other obesity-related illnesses. Whether someone is at risk of poor dietary health depends on more than just personal choice. Income, employment status, housing costs, and lifestyle factors all shape what people can afford, prepare, and eat. As of 2025, around 12% of United States residents relied on food stamps to feed themselves and their families. A large portion of these residents are working class, so the time it takes to shop for and prepare food is a factor that influences which food choices they make. In 2026, 5-6% of Americans hold multiple jobs as many struggle with wages not keeping up with inflation. Additionally, recent changes in technology have led to job instability across many industries. The culture of fast food in the United States which allows people to circumvent food preparation and cooking times is fueled by capitalism, overwhelming numbers of advertisements, and ever-evolving inventions which make foods cheaper, and through this, more unhealthy. While self-control and taste preferences can certainly impact which foods people choose to eat, systemic issues exist which must be examined thoroughly in order to determine if action needs to be taken in terms of policy changes. This is important especially considering how poor dietary choices can lead to chronic health conditions in a country without free health insurance, with approximately 8% of adults in medical debt, and with prices of insulin ever-rising. We want to understand how well these economic and lifestyle indicators can identify individuals who are at risk of poor dietary health, using large national health survey data in order to observe trends that may identify national issues that need legislative addressing. Our intention to use statistical machine learning methods  to examine this issue is relevant because, if we can predict when a person is at risk of diet-related health conditions, preemptive and preventative measures can be taken to lower a person’s risk.
+
+**Methodology:**
+
+In this project, we used 2025 BRFSS survey data. We chose blood pressure as our response as high blood pressure can be an indicator of poor health. The predictors were whether or not a person smokes, drinks, or exercises, sleep habits, employment status, and fruit & vegetable consumption. 
+
+```{r libraries, include=F}
+# DSCI445 project
+library(dplyr)
+library(caret)
+library(MASS)
+library(class)
+library(haven)
+library(glmnet)
+library(tidymodels)
+```
+
+```{r seed, include=F}
+#reproducibility
+set.seed(445)
+```
+
+```{r load_data, include=F}
+# loading the data
+brfss <-read_xpt("LLCP2025.XPT",
+                  col_select = c("BPHIGH6", "_RFSMOK3", "DRNKANY6", "_TOTINDA",
+                                 "SLEPTIM1", "EMPLOY1", "_FRTLT1A", "_VEGLT1A"))
+brfss<- zap_labels(brfss)
+```
+
+```{r define_vars, include=F}
+# all of the variables used: 
+
+# high Blood Pressure: 1 Y 3 NO
+HighBP <- rep(NA, times=nrow(brfss))
+HighBP[brfss$BPHIGH6 == 1] <- "Yes"
+HighBP[brfss$BPHIGH6 == 3] <- "No"
+
+# smoke
+Smoke<- rep(NA, nrow(brfss))
+Smoke[brfss$`_RFSMOK3` ==2] <- 1
+Smoke[brfss$`_RFSMOK3`== 1] <- 0
+
+# drinking
+Drink<- rep(NA, nrow(brfss))
+
+Drink[brfss$DRNKANY6 == 1] <-1
+
+Drink[brfss$DRNKANY6 == 2] <- 0
+
+# exercise
+NoExercise<- rep(NA, nrow(brfss))
+NoExercise[brfss$`_TOTINDA` == 2] <- 1
+NoExercise[brfss$`_TOTINDA` == 1] <- 0
+
+# less than 7 hr sleep
+LowSleep <- rep(NA, nrow(brfss))
+
+LowSleep[brfss$SLEPTIM1 >= 1 & brfss$SLEPTIM1 <= 6] <- 1
+LowSleep[brfss$SLEPTIM1 >= 7 & brfss$SLEPTIM1 <= 24] <- 0
+
+# are they employed
+Employ <- rep(NA, nrow(brfss))
+
+
+Employ[brfss$EMPLOY1 ==1 | brfss$EMPLOY1 ==2] <- "Employed"
+Employ[brfss$EMPLOY1 ==3 | brfss$EMPLOY1 == 4] <- "OutOfWork"
+Employ[brfss$EMPLOY1== 5 | brfss$EMPLOY1 == 6] <- "HomemakerStudent"
+Employ[brfss$EMPLOY1 ==7] <- "Retired"
+Employ[brfss$EMPLOY1== 8] <-"UnableToWork"
+
+# how many fruits and veggies do they eat
+PoorDiet <- rep(NA, nrow(brfss))
+
+PoorDiet[brfss$`_FRTLT1A` == 2 & brfss$`_VEGLT1A` == 2] <- 1
+PoorDiet[(brfss$`_FRTLT1A` == 1 | brfss$`_VEGLT1A` == 1) &
+         brfss$`_FRTLT1A` %in% c(1, 2) & brfss$`_VEGLT1A` %in% c(1, 2)] <- 0
+
+bp <-data.frame(HighBP, Smoke, Drink, NoExercise, LowSleep, Employ, PoorDiet)
+bp <- na.omit(bp)
+
+
+bp$HighBP <-factor(bp$HighBP, levels = c("No", "Yes"))
+bp$Employ<- factor(bp$Employ, levels = c("Employed", "OutOfWork", "HomemakerStudent",
+                                          "Retired", "UnableToWork"))
+bp$PoorDiet <- factor(bp$PoorDiet, levels = c(1, 0), labels = c("yes", "no"))
+```
+
+```{r models, include=F}
+# KNN is slow so just use 30k for now
+bp<- bp[sample(1:nrow(bp), 30000), ]
+
+# log reg set
+log <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet,
+           data = bp, family = binomial)
+
+# LDA
+ldaa<- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp)
+
+# ridge and lasso penalty recipe
+pen_rec <- recipe(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp) |>
+                  step_dummy(all_nominal_predictors()) |>
+                  step_normalize(all_numeric_predictors())
+
+# ridge reg specification
+ridge_spec <- logistic_reg(penalty = tune(), mixture = 0) |>
+                            set_engine("glmnet") |>
+                            set_mode("classification")
+
+# lasso specification
+lasso_spec <- logistic_reg(penalty = tune(), mixture = 1) |>
+                            set_engine("glmnet") |>
+                            set_mode("classification")
+
+# workflows
+ridge_wf <- workflow() |> add_recipe(pen_rec) |> add_model(ridge_spec)
+lasso_wf <- workflow() |> add_recipe(pen_rec) |> add_model(lasso_spec)
+```
+
+```{r tuning_specs,include=F}
+# penalty values on log10 scale: 10^-5 to 10^0
+penalty_grid <- grid_regular(penalty(range = c(-5, 0)), levels = 40)
+
+class_metrics <- metric_set(accuracy)
+
+tune_ctrl <- control_grid(save_pred = TRUE)
+```
+
+```{r CV, include=F}
+# cross validation
+folds<-sample(rep(1:10, length.out = nrow(bp)))
+
+x_all<- model.matrix(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp)[, -1]
+
+x_all <- x_all + matrix(rnorm(length(x_all), sd = 0.01), nrow = nrow(x_all))
+
+# k values to try for KNN
+k_values <- c(1, 5, 25, 51, 101)
+
+# preds
+log_pred<-rep(NA, nrow(bp))
+lda_pred <-rep(NA,nrow(bp))
+knn_pred<- matrix(NA, nrow = nrow(bp), ncol = length(k_values))
+
+for (i in 1:10){
+
+
+  train<- folds != i
+  TD <-bp[train, ]
+  test<-bp[!train, ]
+
+
+
+
+  #log reg
+  m<- glm(HighBP ~Smoke+ Drink+ NoExercise + LowSleep + Employ + PoorDiet,
+           data = TD, family = binomial)
+
+  prob <-predict(m, test, type = "response")
+  probs<-rep("No", nrow(test))
+  probs[prob > 0.5] <- "Yes"
+  log_pred[!train] <-probs
+
+
+
+  # LDA
+  ld<- lda(HighBP ~ Smoke  + Drink +NoExercise + LowSleep + Employ + PoorDiet, data = TD)
+  ldap<- predict(ld,test)
+  lda_pred[!train] <- as.character(ldap$class)
+
+
+
+  # KNN
+  x<-x_all[train, ]
+  xt <- x_all[!train, ]
+  y <- TD$HighBP
+  for (j in 1:length(k_values)) {
+    kn <- knn(x, xt, y, k = k_values[j])
+    knn_pred[!train, j] <- as.character(kn)
+  }
+}
+
+# same 10-fold splits as above using anon function
+fold_splits <- lapply(1:10, function(i) {
+  make_splits(list(analysis   = which(folds != i),
+                   assessment = which(folds == i)),
+              data = bp)
+})
+
+# resample set
+bp_folds <- manual_rset(fold_splits, paste0("Fold", 1:10))
+
+# Tune ridge and lasso with 10-fold CV
+ridge_res <- tune_grid(ridge_wf, resamples = bp_folds, grid = penalty_grid,
+                       metrics = class_metrics, control = tune_ctrl)
+
+lasso_res <- tune_grid(lasso_wf, resamples = bp_folds, grid = penalty_grid,
+                       metrics = class_metrics, control = tune_ctrl)
+
+autoplot(ridge_res)
+autoplot(lasso_res)
+show_best(ridge_res, metric = "accuracy", n = 5)
+show_best(lasso_res, metric = "accuracy", n = 5)
+
+best_ridge <- select_best(ridge_res, metric = "accuracy")
+best_lasso <- select_best(lasso_res, metric = "accuracy")
+
+# Out-of-fold predictions at the best penalty
+ridge_oof <- collect_predictions(ridge_res, parameters = best_ridge) |> arrange(.row)
+lasso_oof <- collect_predictions(lasso_res, parameters = best_lasso) |> arrange(.row)
+
+ridge_pred <- rep(NA, nrow(bp))
+lasso_pred <- rep(NA, nrow(bp))
+ridge_pred[ridge_oof$.row] <- as.character(ridge_oof$.pred_class)
+lasso_pred[lasso_oof$.row] <- as.character(lasso_oof$.pred_class)
+
+# CV error rates
+mean(ridge_pred != bp$HighBP)
+mean(lasso_pred != bp$HighBP)
+
+# Final fits on all of bp at the chosen penalty and coefficients
+ridge_final <- finalize_workflow(ridge_wf, best_ridge) |> fit(bp)
+lasso_final <- finalize_workflow(lasso_wf, best_lasso) |> fit(bp)
+
+tidy(ridge_final)
+tidy(lasso_final)
+```
+
+```{r results, echo=F}
+# accuracy for each k, best k
+knn_acc<- rep(NA, length(k_values))
+for (j in 1:length(k_values)) {
+  knn_acc[j] <- mean(knn_pred[, j] == bp$HighBP)
+}
+best<- which.max(knn_acc)
+best_k <- k_values[best]
+
+log_acc<-mean(log_pred==bp$HighBP)
+lda_acc <-mean(lda_pred == bp$HighBP)
+ridge_acc <- mean(ridge_pred == bp$HighBP)
+lasso_acc <- mean(lasso_pred == bp$HighBP)
+
+results <- data.frame(
+  Method      = c("Logistic regression", "LDA", paste0("KNN (k = ", best_k, ")"),
+                  "Ridge", "Lasso"),
+  CV_Accuracy = c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc),
+  CV_Error    = 1 - c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc)
+)
+```
+**Results**
+
+*****
+```{r log, echo=F}
+cat("\nLogistic regression:\n")
+print(summary(log)$coefficients)
+
+cat("\nConfusion matrix-logistic regression (10-fold CV):\n")
+print(table(log_pred, bp$HighBP))
+cat("\nLogistic regression 10-fold CV:\n")
+cat("Accuracy:", mean(log_pred == bp$HighBP), "\n")
+cat("Error rate:", mean(log_pred != bp$HighBP), "\n")
+
+
+```
+
+For logistic regression, all of our predictors had statistical significance except for three. No exercise, under 7 hours of sleep, drinking, being a student, being retired, and being unable to work all had a p-value significantly below 0.05. Smoking, being out of work, and not having a poor diet were the only ones that were not statistically significant, having p-values of 0.24, 0.56, and 0.31.
+We used 10-fold cross-validation for our logistic regression model, which gave us a CV accuracy of 65.7% and a CV error of 34.3%. Our log regression model also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP. 
+
+```{r lda, echo=F}
+cat("\nLDA:\n")
+print(ldaa)
+
+cat("\nConfusion matrix - LDA (10-fold CV):\n")
+print(table(lda_pred, bp$HighBP))
+
+cat("\nLogistic regression 10-fold CV:\n")
+cat("Accuracy:", mean(log_pred == bp$HighBP), "\n")
+cat("Error rate:", mean(log_pred != bp$HighBP), "\n")
+```
+
+
+For LDA, the results were extremely similar to log regression our CV accuracy was 65.7%, with a CV error of 34.3%. LDA's discriminant coefficients were also similar to the logistic models with some minor differences, sleeping, every work predictor except for student, and no exercise all pushed the result to high BP, with being retired being the highest push at 1.93, while smoking is at 0.073, which is an almost negligible push, meaning it has little to no effect. Drinking has a negative effect, it being -0.17 and student had a negative effect of -0.49, which means for this model drinking and being a student very slightly pushes it to normal BP, in this model. Our LDA method also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP.
+```{r, echo=F}
+cat("\nKNN accuracy for each k  (10-fold CV):\n")
+print(data.frame(k = k_values, Accuracy = knn_acc))
+
+cat("\nConfusion matrix - KNN with k =", best_k, "(10-fold CV):\n")
+print(table(knn_pred[, best], bp$HighBP))
+
+
+cat("\nKNN 10-fold CV:\n")
+cat("Accuracy:", mean(knn_pred[, best] == bp$HighBP), "\n")
+cat("Error rate:", mean(knn_pred[, best] != bp$HighBP), "\n")
+```
+
+
+
+For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=101, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 74% did not have high BP. 
+
+*****
+
+
+```{r output, include=F}
+
+# OUTPUT RESULTS
+cat("How many people have high BP:\n")
+print(table(bp$HighBP))
+
+cat("\nLogistic regression:\n")
+print(summary(log)$coefficients)
+
+
+cat("\nOdds ratios:\n")
+print(exp(coef(log)))
+
+cat("\nLDA:\n")
+print(ldaa)
+cat("\nConfusion matrix-logistic regression (10-fold CV):\n")
+print(table(log_pred, bp$HighBP))
+ 
+cat("\nConfusion matrix - LDA(10-fold CV):\n")
+print(table(lda_pred, bp$HighBP))
+
+cat("\nKNN accuracy for each k  (10-fold CV):\n")
+print(data.frame(k = k_values, Accuracy = knn_acc))
+
+cat("\nConfusion matrix - KNN with k =", best_k, "(10-fold CV):\n")
+print(table(knn_pred[, best], bp$HighBP))
+
+cat("\nComparison:\n")
+print(results)
+```

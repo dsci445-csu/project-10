@@ -1,0 +1,241 @@
+---
+title: "Predicting Health Risk Using Dietary, Economic, and Lifestyle Factors"
+author: "Luke Hilyard, Eric Yoakum, and Lauren Parker"
+output:
+  beamer_presentation:
+    theme: "Singapore"
+    colortheme: "seahorse"
+    slide_level: 2
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.align = "center", fig.width = 6.5, fig.height = 3.4, out.width = "82%", out.height = "68%")
+library(dplyr)
+library(ggplot2)
+library(MASS)
+library(class)
+library(haven)
+library(glmnet)
+library(tidymodels)
+set.seed(445)
+```
+
+```{r, include=FALSE}
+brfss <- read_xpt("data/LLCP2025.XPT",
+                  col_select = c("BPHIGH6", "_RFSMOK3", "DRNKANY6", "_TOTINDA",
+                                 "SLEPTIM1", "EMPLOY1", "_FRTLT1A", "_VEGLT1A")) |>
+  zap_labels()
+
+HighBP <- rep(NA, nrow(brfss))
+HighBP[brfss$BPHIGH6 == 1] <- "Yes"
+HighBP[brfss$BPHIGH6 == 3] <- "No"
+
+Smoke <- ifelse(brfss$`_RFSMOK3` == 2, 1, ifelse(brfss$`_RFSMOK3` == 1, 0, NA))
+Drink <- ifelse(brfss$DRNKANY6 == 1, 1, ifelse(brfss$DRNKANY6 == 2, 0, NA))
+NoExercise <- ifelse(brfss$`_TOTINDA` == 2, 1, ifelse(brfss$`_TOTINDA` == 1, 0, NA))
+LowSleep <- ifelse(brfss$SLEPTIM1 >= 1 & brfss$SLEPTIM1 <= 6, 1,
+                   ifelse(brfss$SLEPTIM1 >= 7 & brfss$SLEPTIM1 <= 24, 0, NA))
+
+Employ <- case_when(
+  brfss$EMPLOY1 %in% c(1, 2) ~ "Employed",
+  brfss$EMPLOY1 %in% c(3, 4) ~ "OutOfWork",
+  brfss$EMPLOY1 %in% c(5, 6) ~ "HomemakerStudent",
+  brfss$EMPLOY1 == 7 ~ "Retired",
+  brfss$EMPLOY1 == 8 ~ "UnableToWork"
+)
+
+PoorDiet <- rep(NA, nrow(brfss))
+PoorDiet[brfss$`_FRTLT1A` == 2 & brfss$`_VEGLT1A` == 2] <- 1
+PoorDiet[(brfss$`_FRTLT1A` == 1 | brfss$`_VEGLT1A` == 1) &
+         brfss$`_FRTLT1A` %in% c(1, 2) & brfss$`_VEGLT1A` %in% c(1, 2)] <- 0
+
+bp <- data.frame(HighBP, Smoke, Drink, NoExercise, LowSleep, Employ, PoorDiet) |>
+  na.omit()
+
+bp$HighBP <- factor(bp$HighBP, levels = c("No", "Yes"))
+bp$Employ <- factor(bp$Employ, levels = c("Employed", "OutOfWork", "HomemakerStudent",
+                                          "Retired", "UnableToWork"))
+bp$PoorDiet <- factor(bp$PoorDiet, levels = c(0, 1), labels = c("no", "yes"))
+
+bp <- bp[sample(1:nrow(bp), 30000), ]
+
+log_full <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet,
+                data = bp, family = binomial)
+lda_full <- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp)
+
+folds <- sample(rep(1:10, length.out = nrow(bp)))
+x_all <- model.matrix(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp)[, -1]
+x_all <- x_all + matrix(rnorm(length(x_all), sd = 0.01), nrow = nrow(x_all))
+
+k_values <- c(1, 5, 25, 51, 101)
+log_pred <- rep(NA, nrow(bp))
+lda_pred <- rep(NA, nrow(bp))
+knn_pred <- matrix(NA, nrow = nrow(bp), ncol = length(k_values))
+
+for (i in 1:10) {
+  train <- folds != i
+  TD <- bp[train, ]
+  test <- bp[!train, ]
+
+  m <- glm(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet,
+           data = TD, family = binomial)
+  prob <- predict(m, test, type = "response")
+  log_pred[!train] <- ifelse(prob > 0.5, "Yes", "No")
+
+  ld <- lda(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = TD)
+  lda_pred[!train] <- as.character(predict(ld, test)$class)
+
+  for (j in seq_along(k_values)) {
+    knn_pred[!train, j] <- as.character(knn(x_all[train, ], x_all[!train, ], TD$HighBP, k = k_values[j]))
+  }
+}
+
+fold_splits <- lapply(1:10, function(i) {
+  make_splits(list(analysis = which(folds != i), assessment = which(folds == i)), data = bp)
+})
+bp_folds <- manual_rset(fold_splits, paste0("Fold", 1:10))
+
+pen_rec <- recipe(HighBP ~ Smoke + Drink + NoExercise + LowSleep + Employ + PoorDiet, data = bp) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_normalize(all_numeric_predictors())
+
+penalty_grid <- grid_regular(penalty(range = c(-5, 0)), levels = 40)
+
+ridge_wf <- workflow() |> add_recipe(pen_rec) |>
+  add_model(logistic_reg(penalty = tune(), mixture = 0) |> set_engine("glmnet") |> set_mode("classification"))
+lasso_wf <- workflow() |> add_recipe(pen_rec) |>
+  add_model(logistic_reg(penalty = tune(), mixture = 1) |> set_engine("glmnet") |> set_mode("classification"))
+
+ridge_res <- tune_grid(ridge_wf, resamples = bp_folds, grid = penalty_grid, metrics = metric_set(accuracy))
+lasso_res <- tune_grid(lasso_wf, resamples = bp_folds, grid = penalty_grid, metrics = metric_set(accuracy))
+
+best_ridge <- select_best(ridge_res, metric = "accuracy")
+best_lasso <- select_best(lasso_res, metric = "accuracy")
+
+ridge_acc <- show_best(ridge_res, metric = "accuracy", n = 1)$mean
+lasso_acc <- show_best(lasso_res, metric = "accuracy", n = 1)$mean
+knn_acc <- colMeans(knn_pred == bp$HighBP)
+best_k <- k_values[which.max(knn_acc)]
+
+results <- data.frame(
+  Method = c("Ridge (lambda = 1e-5)", "Logistic Regression", "Lasso (lambda = 1e-5)",
+             "LDA", paste0("KNN (k = ", best_k, ")")),
+  CV_Accuracy = c(ridge_acc, mean(log_pred == bp$HighBP), lasso_acc,
+                  mean(lda_pred == bp$HighBP), max(knn_acc)),
+  CV_Error = 1 - c(ridge_acc, mean(log_pred == bp$HighBP), lasso_acc,
+                   mean(lda_pred == bp$HighBP), max(knn_acc))
+)
+```
+
+## Motivation & Research Question
+
+- **Intentions:** Explore the relationship between \textcolor{blue}{economic circumstances}, \textcolor{red}{diet}, and resulting \textcolor{orange}{health}
+- **Expectations:** connection between \textcolor{blue}{financial struggle (indicated by employment status)} and \textcolor{red}{what foods people could afford to eat (fruits/veggies)} which would then \textcolor{orange}{result in poorer health (indicated by high blood pressure)}
+- **Importance:** research could indicate where legislative action is needed in the US given the context of expensive healthcare, inflation outpacing wages, and many Americans' struggle to afford food
+- **Research Question:** Can we predict High Blood Pressure (`HighBP`) using lifestyle, dietary, and employment indicators from the 2025 CDC BRFSS (n = 30,000 subsample)?
+
+## Scope and Modeling Choices
+
+- Original question was very broad and causal
+  - 3-step chain: \textcolor{blue}{financial status} $\rightarrow$ \textcolor{red}{food access/dietary options} $\rightarrow$ \textcolor{orange}{downstream health outcomes}
+- Dietary access was difficult to measure with our dataset; decided to include lifestyle indicators and narrow it to a more measurable classification project
+
+## Our Variables and Models
+
+- **Response (`HighBP`):** Yes ($42.7\%$, $n = 12,819$) vs. No ($57.3\%$, $n = 17,181$)
+- **Six Predictors:**
+  - *Dietary & Lifestyle:* `PoorDiet`, `NoExercise`, `LowSleep` (< 7 hrs), `Smoke`, `Drink`
+  - *Economic / Work Status:* `Employ` (Employed, OutOfWork, HomemakerStudent, Retired, UnableToWork)
+- **Validation:** Identical 10-fold CV splits comparing Logistic Regression, LDA, KNN, Ridge, and Lasso.
+
+## Exploratory Data Analysis: High BP by Employment
+
+```{r eda_plot, fig.height=4, fig.width=6.5}
+bp |>
+  group_by(Employ) |>
+  summarise(HighBP_Rate = mean(HighBP == "Yes")) |>
+  ggplot(aes(x = reorder(Employ, HighBP_Rate), y = HighBP_Rate, fill = Employ)) +
+  geom_col(show.legend = FALSE, width = 0.65) +
+  geom_text(aes(label = scales::percent(HighBP_Rate, accuracy = 0.1)), hjust = -0.15, size = 3.2) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::percent, limits = c(0, 0.72)) +
+  scale_fill_brewer(palette = "GnBu") +
+  labs(title = "High Blood Pressure Prevalence by Employment Category",
+       x = NULL, y = "Proportion Reporting High BP") +
+  theme_minimal(base_size = 10.5)
+```
+
+## Logistic Regression Odds Ratios (95% CI)
+
+```{r or_plot, fig.height=4, fig.width=6.5}
+or_df <- broom::tidy(log_full, conf.int = TRUE, exponentiate = TRUE) |>
+  filter(term != "(Intercept)") |>
+  mutate(Significant = ifelse(p.value < 0.05, "p < 0.05", "Not Significant"))
+
+ggplot(or_df, aes(x = reorder(term, estimate), y = estimate, color = Significant)) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray40") +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high), size = 0.8) +
+  coord_flip() +
+  scale_color_manual(values = c("p < 0.05" = "#0d9488", "Not Significant" = "#e11d48")) +
+  labs(title = "Odds Ratios for High Blood Pressure (Logistic Regression)", 
+       x = NULL, y = "Odds Ratio (Log Scale)") +
+  scale_y_log10() +
+  theme_minimal(base_size = 10.5)
+```
+
+## Hyperparameter Tuning: KNN & Regularization
+
+```{r tuning_plot, fig.height=4, fig.width=6.5}
+data.frame(k = factor(k_values), Accuracy = knn_acc) |>
+  ggplot(aes(x = k, y = Accuracy, group = 1)) +
+  geom_line(color = "#0d9488", linewidth = 1.2) +
+  geom_point(color = "#0d9488", size = 3.5) +
+  geom_text(aes(label = scales::percent(Accuracy, accuracy = 0.1)), vjust = -1, size = 3.2) +
+  scale_y_continuous(labels = scales::percent, limits = c(0.54, 0.68)) +
+  labs(title = "10-Fold CV Accuracy Across KNN Neighborhood Sizes (k)",
+       x = "Number of Neighbors (k)", y = "10-Fold CV Accuracy") +
+  theme_minimal(base_size = 10.5)
+```
+
+## Regularization Tuning: Ridge vs. Lasso
+
+```{r reg_plot, fig.height=3.4, fig.width=6.5, out.width="82%", out.height="68%"}
+reg_df <- bind_rows(
+  collect_metrics(ridge_res) |> mutate(Model = "Ridge (L2)"),
+  collect_metrics(lasso_res) |> mutate(Model = "Lasso (L1)")
+)
+
+ggplot(reg_df, aes(x = penalty, y = mean, color = Model)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_x_log10() +
+  scale_y_continuous(labels = scales::percent, limits = c(0.55, 0.67)) +
+  scale_color_manual(values = c("Ridge (L2)" = "#0d9488", "Lasso (L1)" = "#e11d48")) +
+  labs(title = "10-Fold CV Accuracy Across Regularization Penalty (lambda)",
+       x = "Penalty Parameter Lambda (Log Scale)",
+       y = "10-Fold CV Accuracy",
+       color = NULL) +
+  theme_minimal(base_size = 10.5) +
+  theme(legend.position = "top")
+```
+
+## Model Performance Comparison (10-Fold CV)
+
+```{r model_comp_plot, fig.height=4, fig.width=6.5}
+ggplot(results, aes(x = reorder(Method, CV_Accuracy), y = CV_Accuracy)) +
+  geom_hline(yintercept = mean(bp$HighBP == "No"), linetype = "dashed", color = "#e11d48", linewidth = 1) +
+  geom_col(fill = "#0d9488", width = 0.6) +
+  geom_text(aes(label = scales::percent(CV_Accuracy, accuracy = 0.01)), hjust = -0.15, size = 3.2) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::percent, limits = c(0, 0.76)) +
+  labs(title = "10-Fold CV Accuracy vs. 57.3% Majority Baseline (Dashed Line)",
+       x = NULL, y = "10-Fold Cross-Validated Accuracy") +
+  theme_minimal(base_size = 10.5)
+```
+
+## Limitations
+
+- **Confounding Variable:** `EmployRetired` ($\text{OR} = 3.32$) and `HomemakerStudent` ($\text{OR} = 0.68$) acted as strong proxies for age, which wasn't included as a predictor.
+- **Reverse Causation:** `Drink` ($\text{OR} = 0.87$) may reflect diagnosed patients staying away from alcohol *due to* their diagnosis.
+- **Unexpected Results:** `PoorDiet` ($p = 0.31$) and `Smoke` ($p = 0.24$) were non-significant once employment and exercise were controlled which disproves our original claim/idea.
+- **What we would do differently in the future:** Include age/income covariates.
