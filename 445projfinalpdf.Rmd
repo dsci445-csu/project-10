@@ -384,7 +384,7 @@ For Lasso Regression we again tested 40 penalty terms between $10^-5$ and $1$, a
 
 *****
 
-Conclusion
+**Conclusion**
 
 
 Our goal was to see how well economic and lifestyle factors could identify people at risk of diet-related health problems, using high blood pressure as the outcome. All of our methods ended up with very similar performance. Logistic regression, LDA, Ridge and Lasso each reached a 10-fold CV accuracy of about 65%, and KNN peaked at about 65% with k = 101. As you can see, all of the models have a very similar accuracy, with all of them hovering around the 65% mark, which is around 10-11% better than the baseline.
@@ -395,3 +395,8 @@ Our study has a few important limitations. The first one was that age was not in
 
 
 Overall, all five models predicted high blood pressure with about 65% accuracy, which beat the baseline, and exercise, sleep, and employment mattered more than diet or smoking. 
+
+
+**References**
+
+Behavioral Risk Factor Surveillance System (BRFSS) 2025 Data. U.S. Centers for Disease Control and Prevention. 2025. Behavioral Risk Factor Surveillance System (BRFSS) 2025 Survey Data and Documentation.
