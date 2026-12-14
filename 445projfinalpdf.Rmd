@@ -33,7 +33,7 @@ set.seed(445)
 
 ```{r load_data, include=F}
 # loading the data
-brfss <-read_xpt("LLCP2025.XPT",
+brfss <-read_xpt("data/LLCP2025.XPT",
                   col_select = c("BPHIGH6", "_RFSMOK3", "DRNKANY6", "_TOTINDA",
                                  "SLEPTIM1", "EMPLOY1", "_FRTLT1A", "_VEGLT1A"))
 brfss<- zap_labels(brfss)
@@ -258,6 +258,38 @@ results <- data.frame(
   CV_Error    = 1 - c(log_acc, lda_acc, knn_acc[best], ridge_acc, lasso_acc)
 )
 ```
+
+```{r output, include=F}
+
+# OUTPUT RESULTS (from original rmd, not included in paper)
+cat("How many people have high BP:\n")
+print(table(bp$HighBP))
+
+cat("\nLogistic regression:\n")
+print(summary(log)$coefficients)
+
+
+cat("\nOdds ratios:\n")
+print(exp(coef(log)))
+
+cat("\nLDA:\n")
+print(ldaa)
+cat("\nConfusion matrix-logistic regression (10-fold CV):\n")
+print(table(log_pred, bp$HighBP))
+ 
+cat("\nConfusion matrix - LDA(10-fold CV):\n")
+print(table(lda_pred, bp$HighBP))
+
+cat("\nKNN accuracy for each k  (10-fold CV):\n")
+print(data.frame(k = k_values, Accuracy = knn_acc))
+
+cat("\nConfusion matrix - KNN with k =", best_k, "(10-fold CV):\n")
+print(table(knn_pred[, best], bp$HighBP))
+
+cat("\nComparison:\n")
+print(results)
+```
+
 **Results**
 
 *****
@@ -270,8 +302,6 @@ print(table(log_pred, bp$HighBP))
 cat("\nLogistic regression 10-fold CV:\n")
 cat("Accuracy:", mean(log_pred == bp$HighBP), "\n")
 cat("Error rate:", mean(log_pred != bp$HighBP), "\n")
-
-
 ```
 
 For logistic regression, all of our predictors had statistical significance except for three. No exercise, under 7 hours of sleep, drinking, being a student, being retired, and being unable to work all had a p-value significantly below 0.05. Smoking, being out of work, and not having a poor diet were the only ones that were not statistically significant, having p-values of 0.24, 0.56, and 0.31.
@@ -305,39 +335,45 @@ cat("Error rate:", mean(knn_pred[, best] != bp$HighBP), "\n")
 ```
 
 
-
 For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=101, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 74% did not have high BP. 
 
-*****
 
+```{r RidgeResults, echo=F, fig.width=4}
+cat("Ridge Regression estimates:\n")
+tidy(ridge_final)
 
-```{r output, include=F}
+cat("\nPenalty term (lambda) vs CV accuracy plot\n")
+autoplot(ridge_res) +
+  theme_bw()
 
-# OUTPUT RESULTS
-cat("How many people have high BP:\n")
-print(table(bp$HighBP))
+cat("\nRidge Regression CV accuracy and error:\n")
+print(results[4,])
 
-cat("\nLogistic regression:\n")
-print(summary(log)$coefficients)
-
-
-cat("\nOdds ratios:\n")
-print(exp(coef(log)))
-
-cat("\nLDA:\n")
-print(ldaa)
-cat("\nConfusion matrix-logistic regression (10-fold CV):\n")
-print(table(log_pred, bp$HighBP))
- 
-cat("\nConfusion matrix - LDA(10-fold CV):\n")
-print(table(lda_pred, bp$HighBP))
-
-cat("\nKNN accuracy for each k  (10-fold CV):\n")
-print(data.frame(k = k_values, Accuracy = knn_acc))
-
-cat("\nConfusion matrix - KNN with k =", best_k, "(10-fold CV):\n")
-print(table(knn_pred[, best], bp$HighBP))
-
-cat("\nComparison:\n")
-print(results)
+cat("\nConfusion matrix - Ridge Regression(10-fold CV):")
+print(table(ridge_pred, bp$HighBP))
 ```
+
+
+For Ridge Regression we tested 40 penalty terms between $10^-5$ and $1$, and found that a penalty close to $0$ resulted in the highest accuracy when doing 10-fold CV. Although this model biases the model estimates toward $0$, we note that the predictive accuracy (and the confusion matrix) on the test set is very similar to LDA and Logistic regression due to the small penalty. However, it does perform slightly better than the previous models, but not to a significant degree.
+
+
+```{r LassoResults, echo=F, fig.width=4}
+cat("Ridge Regression estimates:\n")
+tidy(lasso_final)
+
+cat("\nPenalty term (lambda) vs CV accuracy plot\n")
+autoplot(lasso_res) +
+  theme_bw()
+
+cat("\nRidge Regression CV accuracy and error:\n")
+print(results[5,])
+
+cat("\nConfusion matrix - Ridge Regression(10-fold CV):")
+print(table(lasso_pred, bp$HighBP))
+```
+
+
+For Lasso Regression we again tested 40 penalty terms between $10^-5$ and $1$, and found that a penalty close to $0$ resulted in the highest accuracy when doing 10-fold CV. The small penalty of $0.00001$, similarly to Ridge regression results in the model being similar to OLS methods, only slightly changing the cost function, which results in the model performing roughly equally with ridge, LDA, and logistic regression. We can see the difference between lasso and ridge in the plots above, which shows how a higher penalty in ridge regression pushes values closer to 0 more gradually, while lasso can outright set the values to 0 once the penalty outweighs the benefit of keeping the coefficient in the model.
+
+
+*****
