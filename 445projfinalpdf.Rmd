@@ -277,6 +277,8 @@ cat("Error rate:", mean(log_pred != bp$HighBP), "\n")
 For logistic regression, all of our predictors had statistical significance except for three. No exercise, under 7 hours of sleep, drinking, being a student, being retired, and being unable to work all had a p-value significantly below 0.05. Smoking, being out of work, and not having a poor diet were the only ones that were not statistically significant, having p-values of 0.24, 0.56, and 0.31.
 We used 10-fold cross-validation for our logistic regression model, which gave us a CV accuracy of 65.7% and a CV error of 34.3%. Our log regression model also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP. 
 
+*****
+
 ```{r lda, echo=F}
 cat("\nLDA:\n")
 print(ldaa)
@@ -284,13 +286,16 @@ print(ldaa)
 cat("\nConfusion matrix - LDA (10-fold CV):\n")
 print(table(lda_pred, bp$HighBP))
 
-cat("\nLogistic regression 10-fold CV:\n")
-cat("Accuracy:", mean(log_pred == bp$HighBP), "\n")
-cat("Error rate:", mean(log_pred != bp$HighBP), "\n")
+cat("\nLDA 10-fold CV:\n")
+cat("Accuracy:", mean(lda_pred == bp$HighBP), "\n")
+cat("Error rate:", mean(lda_pred != bp$HighBP), "\n")
 ```
-
+*****
 
 For LDA, the results were extremely similar to log regression our CV accuracy was 65.7%, with a CV error of 34.3%. LDA's discriminant coefficients were also similar to the logistic models with some minor differences, sleeping, every work predictor except for student, and no exercise all pushed the result to high BP, with being retired being the highest push at 1.93, while smoking is at 0.073, which is an almost negligible push, meaning it has little to no effect. Drinking has a negative effect, it being -0.17 and student had a negative effect of -0.49, which means for this model drinking and being a student very slightly pushes it to normal BP, in this model. Our LDA method also correctly identified approximately 58% of respondents with high blood pressure, and it correctly identified that about 72% did not have high BP.
+
+*****
+
 ```{r, echo=F}
 cat("\nKNN accuracy for each k  (10-fold CV):\n")
 print(data.frame(k = k_values, Accuracy = knn_acc))
@@ -304,12 +309,28 @@ cat("Accuracy:", mean(knn_pred[, best] == bp$HighBP), "\n")
 cat("Error rate:", mean(knn_pred[, best] != bp$HighBP), "\n")
 ```
 
-
+*****
 
 For KNN, we tested K at 1,5,25,51 and 101. At k=1 we had an accuracy of about 56%, and the highest was at k=101, which had an accuracy of 65%. The CV error for KNN was about 35%. Our KNN method also correctly identified approximately 52% of respondents with high blood pressure, and it correctly identified that about 74% did not have high BP. 
 
 *****
 
+
+Conclusion
+
+*****
+Our goal was to see how well economic and lifestyle factors could identify people at risk of diet-related health problems, using high blood pressure as the outcome. All of our methods ended up with very similar performance. Logistic regression, LDA, Ridge and Lasso each reached a 10-fold CV accuracy of about 65%, and KNN peaked at about 65% with k = 101. As you can see, all of the models have a very similar accuracy, with all of them hovering around the 65% mark, which is around 10-11% better than the baseline.
+
+Since all of the models have around the same accuracy, one issue from our testing could be from all of our predictors, as most of these predictors are a yes/no category. One way that we could have made our models better would have been to introduce more predictors as since 5 of our 6  predictors are yes/no, there are only about 160 possible combinations of answers. Since there are so few combinations, in combination with our 30,000 sample size  high blood pressure respondents look exactly the same to the models, which means that the models didn't have as much impact as they should have had during testing as the models couldn't separate people properly. In the future, we should add more predictors to our dataset and more that are not yes/no so we can see improvement in our models. 
+
+Our study has a few important limitations. The first one was that age was not included as a predictor, so employment status likely acted as a proxy for it. Being retired and being a homemaker or student probably reflect older and younger respondents rather than the effect of employment itself. Another limitation is that drinking may have reflected reverse causation, as drinking was associated with lower odds of high blood pressure, which may be because people already diagnosed with high blood pressure were told by their doctors to stop drinking. 
+
+
+Overall, all five models predicted high blood pressure with about 65% accuracy, which beat the baseline, and exercise, sleep, and employment mattered more than diet or smoking. 
+
+
+
+*****
 
 ```{r output, include=F}
 
